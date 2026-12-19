@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { google } from 'googleapis';
 import type { OAuth2Client } from 'google-auth-library';
 import { ConfigError, InputError, NotFoundError, optionalEnv, requireEnv } from './env.js';
@@ -403,7 +404,7 @@ export class GoogleStore implements Store {
       },
       media: {
         mimeType: mime,
-        body: buffer
+        body: Readable.from([buffer])
       },
       fields: 'id, webViewLink'
     });

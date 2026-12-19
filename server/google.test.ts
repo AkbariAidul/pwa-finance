@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   credentialFromRow,
   credentialToRow,
+  GoogleStore,
   itemFromRow,
   itemToRow,
   transactionFromRow,
@@ -91,4 +92,51 @@ test('credential row round-trips transports and tolerates broken JSON', () => {
   broken[3] = '{oops';
   assert.deepEqual(credentialFromRow(broken)?.transports, []);
   assert.equal(credentialFromRow(['', 'x', '0', '[]', '']), null);
+});
+
+test('uploadReceipt passes a readable media stream to Drive', async () => {
+  const env = {
+    GOOGLE_CLIENT_ID: 'test-client',
+    GOOGLE_CLIENT_SECRET: 'test-secret',
+    GOOGLE_REFRESH_TOKEN: 'test-refresh',
+    SPREADSHEET_ID: 'test-sheet'
+  };
+  const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  try {
+    const store = new GoogleStore();
+    const internal = store as unknown as {
+      receiptFolder: () => Promise<string>;
+      drive: {
+        files: {
+          create: (args: Record<string, unknown>) => Promise<{ data: { id: string; webViewLink: string } }>;
+        };
+      };
+    };
+    internal.receiptFolder = async () => 'folder-1';
+    let sentBody: unknown;
+    let sentRequest: unknown;
+    internal.drive = {
+      files: {
+        create: async (args) => {
+          sentBody = (args.media as { body?: unknown }).body;
+          sentRequest = args.requestBody;
+          return { data: { id: 'file-1', webViewLink: 'https://drive.google.com/file/d/file-1/view' } };
+        }
+      }
+    };
+
+    const result = await store.uploadReceipt('tx-1', '2026-12-19', Buffer.from('receipt-bytes'), 'image/jpeg');
+    assert.deepEqual(result, { fileId: 'file-1', url: 'https://drive.google.com/file/d/file-1/view' });
+    assert.deepEqual(sentRequest, { name: 'tx-1.jpg', parents: ['folder-1'] });
+    assert.equal(typeof (sentBody as { pipe?: unknown }).pipe, 'function');
+    const chunks: Buffer[] = [];
+    for await (const chunk of sentBody as AsyncIterable<Uint8Array>) chunks.push(Buffer.from(chunk));
+    assert.equal(Buffer.concat(chunks).toString(), 'receipt-bytes');
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });
