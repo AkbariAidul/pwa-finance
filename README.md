@@ -1,6 +1,6 @@
 # Saku
 
-PWA keuangan pribadi berbahasa Indonesia. Catat pemasukan dan pengeluaran lewat form manual, teks bebas, suara, atau foto struk. AI (Grok/xAI) hanya mengusulkan hasil parse; semua draft wajib dikonfirmasi dan bisa diedit dulu sebelum disimpan.
+PWA keuangan pribadi berbahasa Indonesia. Catat pemasukan dan pengeluaran lewat form manual, teks bebas, suara, atau foto struk. AI (Groq) hanya mengusulkan hasil parse; semua draft wajib dikonfirmasi dan bisa diedit dulu sebelum disimpan.
 
 Data utama tersimpan di Google Sheets milikmu. Foto struk diarsipkan ke Google Drive di folder `pwa-finance/struk/YYYY-MM/` (nama folder root bisa diganti lewat `DRIVE_FOLDER_NAME`), dan rincian item struk disimpan di sheet `Item`.
 
@@ -20,14 +20,14 @@ Data utama tersimpan di Google Sheets milikmu. Foto struk diarsipkan ke Google D
 - Frontend: Vite 8, React 19, TypeScript. Satu halaman dengan tab Catat, Riwayat, Atur.
 - Backend: Hono yang berjalan di Node (`server/dev.ts`) atau sebagai Vercel Function (`api/index.ts` lewat `@hono/node-server`).
 - Penyimpanan: Google Sheets API v4 (data) dan Google Drive API v3 (foto struk) memakai OAuth refresh token milikmu sendiri.
-- AI: endpoint OpenAI-compatible xAI `https://api.x.ai/v1/chat/completions`.
+- AI: Groq API, endpoint OpenAI-compatible `https://api.groq.com/openai/v1/chat/completions`.
 
 ```
 api/index.ts               Entry Vercel Function
 server/app.ts              Rute API, auth middleware, orkestrasi
 server/google.ts           Store Google Sheets + Drive
 server/validate.ts         Normalisasi input, validasi gambar, draft
-server/ai.ts               Prompt dan pemanggilan Grok
+server/ai.ts               Prompt dan pemanggilan Groq
 server/auth.ts             PIN scrypt, token sesi, challenge, rate limit
 server/*.test.ts           Unit/integration test (in-memory store)
 scripts/hash-pin.ts        Pembuat PIN_HASH
@@ -39,7 +39,7 @@ src/                       Frontend React + PWA
 
 - Node.js 20 atau lebih baru (disarankan versi LTS terbaru).
 - Akun Google pemilik spreadsheet dan Drive.
-- API key xAI (Grok) beserta nama model teks yang tersedia di akunmu.
+- API key Groq dari [Groq Console](https://console.groq.com/keys) beserta nama model yang tersedia di akunmu.
 - Akun Vercel untuk deploy.
 
 ## 1. Siapkan Google Cloud dan spreadsheet
@@ -71,7 +71,7 @@ Isi `.env`:
 - Jalankan `npm run hash-pin -- 123456` (ganti `123456` dengan PIN 6–12 digit pilihanmu), lalu salin hasilnya ke `PIN_HASH`.
 - Buat `SESSION_SECRET` minimal 32 karakter, misalnya:
   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-- Isi `XAI_API_KEY` dan `XAI_MODEL`. `XAI_VISION_MODEL` opsional; kalau kosong, model vision memakai `XAI_MODEL`.
+- Isi `GROQ_API_KEY` dan `GROQ_MODEL`. `GROQ_VISION_MODEL` opsional; kalau kosong, model vision memakai `GROQ_MODEL`. Di Groq Console, API key dibuat di menu **API Keys**, sedangkan nama model ada di menu **Playground** atau dokumentasi model (`https://console.groq.com/docs/models`). Contoh model saat README ditulis: `openai/gpt-oss-120b` atau `openai/gpt-oss-20b` untuk teks, dan `qwen/qwen3.8-27b` untuk vision (JSON mode + gambar). Cek daftar model yang tersedia di akunmu karena ketersediaan model bisa berubah.
 - `APP_ORIGIN` untuk lokal: `http://localhost:5173`.
 
 Daftar lengkap environment:
@@ -80,18 +80,18 @@ Daftar lengkap environment:
 | --- | --- | --- |
 | `SESSION_SECRET` | Ya | Minimal 32 karakter. Dipakai untuk menandatangani cookie sesi dan challenge WebAuthn. |
 | `PIN_HASH` | Ya | Hasil `npm run hash-pin -- <PIN>`. |
-| `XAI_API_KEY` | Ya | API key xAI. Hanya dipakai di server. |
-| `XAI_MODEL` | Ya | Model teks Grok yang tersedia di akunmu. |
+| `GROQ_API_KEY` | Ya | API key Groq. Hanya dipakai di server. |
+| `GROQ_MODEL` | Ya | Model Groq untuk teks dan fallback vision. |
 | `GOOGLE_CLIENT_ID` | Ya | OAuth client ID tipe Web application. |
 | `GOOGLE_CLIENT_SECRET` | Ya | OAuth client secret. |
 | `GOOGLE_REFRESH_TOKEN` | Ya | Refresh token dari `npm run google-auth`. |
 | `SPREADSHEET_ID` | Ya | ID atau URL spreadsheet. |
 | `APP_ORIGIN` | Opsional (disarankan) | Origin publik tanpa slash akhir, misalnya `https://saku.vercel.app`. Dipakai untuk WebAuthn RP ID/origin dan flag `Secure` cookie. Kalau kosong, origin diambil dari URL request. |
-| `XAI_VISION_MODEL` | Opsional | Model vision khusus struk. Default memakai `XAI_MODEL`. |
+| `GROQ_VISION_MODEL` | Opsional | Model vision Groq khusus foto struk. Default memakai `GROQ_MODEL`. |
 | `DRIVE_FOLDER_NAME` | Opsional | Nama folder root di Drive. Default `pwa-finance`. |
 | `GOOGLE_REDIRECT_URI` | Opsional | Hanya untuk script `google-auth`; default `http://localhost:53682/oauth2callback`. |
 
-Catatan OAuth: kalau status aplikasi masih **Testing**, Google biasanya membuat refresh token kedaluwarsa setelah 7 hari untuk scope sensitif. Kamu bisa mempublikasikan aplikasi ke status *In production* (untuk pemakaian pribadi, abaikan peringatan "Google hasn't verified this app" saat consent) atau menjalankan ulang `npm run google-auth` saat token kedaluwarsa.
+Catatan OAuth: kalau status aplikasi masih **Testing**, Google biasanya membuat refresh token kedaluwarsa setelah 7 hari untuk scope sensitif. Kamu bisa mempublikasikan aplikasi ke status *In production* (untuk pemakaian pribadi, abaikan peringatan "Google hasn't verified this app" saat consent) atau menjalankan ulang `npm run google-auth` saat token kedaluwarsa. Kalau muncul `403: access_denied`, pastikan akun Google yang dipakai sudah terdaftar di **Test users** pada project yang sama (atau status sudah *In production*).
 
 ## 3. Jalankan lokal
 
@@ -108,7 +108,7 @@ Perintah lain:
 
 ```powershell
 npm run typecheck   # cek TypeScript
-npm test            # 28 test server dengan store in-memory, tidak memanggil Google/xAI
+npm test            # test server dengan store in-memory, tidak memanggil Google/Groq
 npm run build       # build produksi + service worker PWA ke dist/
 ```
 
@@ -121,7 +121,7 @@ npm run build       # build produksi + service worker PWA ke dist/
 
 ## Keamanan dan perilaku data
 
-- API key xAI dan kredensial Google hanya ada di environment server. Frontend tidak pernah menerima nilai tersebut.
+- API key Groq dan kredensial Google hanya ada di environment server. Frontend tidak pernah menerima nilai tersebut.
 - Semua rute privat dilindungi cookie sesi yang ditandatangani. Login PIN dan passkey dibatasi rate limit per IP.
 - PIN disimpan sebagai hash scrypt bergaram; PIN asli tidak disimpan di mana pun.
 - Semua penulisan ke Sheets memakai `valueInputOption: 'RAW'` untuk mencegah injeksi formula.
@@ -134,5 +134,5 @@ npm run build       # build produksi + service worker PWA ke dist/
 - Satu pengguna per deployment (satu PIN, satu spreadsheet).
 - Edit transaksi di Riwayat hanya untuk field inti (tipe, nominal, kategori, tanggal, merchant, catatan). Rincian item struk ditampilkan tetapi belum bisa diedit setelah tersimpan.
 - Input suara memakai Web Speech API browser; dukungan dan kualitasnya berbeda antar browser dan umumnya butuh koneksi internet.
-- Hasil parsing struk dan teks bergantung pada kualitas foto dan model Grok yang dipilih. Selalu cek draft sebelum menyimpan.
+- Hasil parsing struk dan teks bergantung pada kualitas foto dan model Groq yang dipilih. Selalu cek draft sebelum menyimpan.
 - Belum ada anggaran, transaksi berulang, ekspor laporan, atau multi-mata uang.
