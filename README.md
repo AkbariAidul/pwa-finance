@@ -72,7 +72,7 @@ Isi `.env`:
 - Buat `SESSION_SECRET` minimal 32 karakter, misalnya:
   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
 - Isi `GROQ_API_KEY` dan `GROQ_MODEL`. `GROQ_VISION_MODEL` opsional; kalau kosong, model vision memakai `GROQ_MODEL`. Di Groq Console, API key dibuat di menu **API Keys**, sedangkan nama model ada di menu **Playground** atau dokumentasi model (`https://console.groq.com/docs/models`). Contoh model saat README ditulis: `openai/gpt-oss-120b` atau `openai/gpt-oss-20b` untuk teks, dan `qwen/qwen3.8-27b` untuk vision (JSON mode + gambar). Cek daftar model yang tersedia di akunmu karena ketersediaan model bisa berubah.
-- `APP_ORIGIN` untuk lokal: `http://localhost:5173`.
+- `APP_ORIGIN` untuk lokal: `http://localhost:5173`; untuk produksi Vercel: `https://saku.vercel.app`.
 
 Daftar lengkap environment:
 
@@ -86,7 +86,7 @@ Daftar lengkap environment:
 | `GOOGLE_CLIENT_SECRET` | Ya | OAuth client secret. |
 | `GOOGLE_REFRESH_TOKEN` | Ya | Refresh token dari `npm run google-auth`. |
 | `SPREADSHEET_ID` | Ya | ID atau URL spreadsheet. |
-| `APP_ORIGIN` | Opsional (disarankan) | Origin publik tanpa slash akhir, misalnya `https://saku.vercel.app`. Dipakai untuk WebAuthn RP ID/origin dan flag `Secure` cookie. Kalau kosong, origin diambil dari URL request. |
+| `APP_ORIGIN` | Opsional (disarankan) | Origin publik tanpa slash akhir. Produksi: `https://saku.vercel.app`. Local dev: `http://localhost:5173`. Dipakai untuk WebAuthn RP ID/origin dan flag `Secure` cookie. Kalau kosong, origin diambil dari URL request. |
 | `GROQ_VISION_MODEL` | Opsional | Model vision Groq khusus foto struk. Default memakai `GROQ_MODEL`. |
 | `DRIVE_FOLDER_NAME` | Opsional | Nama folder root di Drive. Default `pwa-finance`. |
 | `GOOGLE_REDIRECT_URI` | Opsional | Hanya untuk script `google-auth`; default `http://localhost:53682/oauth2callback`. |
@@ -115,7 +115,7 @@ npm run build       # build produksi + service worker PWA ke dist/
 ## 4. Deploy ke Vercel
 
 1. Push project ke repositori Git, lalu impor di Vercel. Framework terdeteksi sebagai Vite; `vercel.json` sudah mengatur build (`npm run build`), output `dist`, function `api/index.ts` dengan `maxDuration: 60`, dan rewrite `/api/(.*)` ke `/api`.
-2. Tambahkan semua environment wajib di Project Settings > Environment Variables, plus `APP_ORIGIN` yang sama persis dengan origin publik (misalnya `https://nama-project.vercel.app` atau domain kustommu).
+2. Tambahkan semua environment wajib di Project Settings > Environment Variables, termasuk `APP_ORIGIN=https://saku.vercel.app` (tanpa slash akhir).
 3. Deploy. Kunjungi URL publik, masuk dengan PIN yang sama, lalu daftarkan passkey dari menu **Atur** di perangkat yang dipakai.
 4. Kalau memakai domain kustom, ubah `APP_ORIGIN` ke origin baru lalu redeploy. Passkey terikat ke domain (RP ID), jadi passkey yang didaftarkan di `localhost` atau domain lama tidak berlaku di domain baru dan perlu didaftarkan ulang.
 
