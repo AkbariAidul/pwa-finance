@@ -1,4 +1,4 @@
-import type { Category, StoredCredential, Transaction } from './types';
+import type { Category, StoredCredential, Transaction } from './types.js';
 
 export interface Store {
   listTransactions(): Promise<Transaction[]>;

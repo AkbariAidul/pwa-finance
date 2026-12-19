@@ -1,4 +1,4 @@
-import type { Category } from './types';
+import type { Category } from './types.js';
 
 export const DEFAULT_CATEGORIES: Category[] = [
   { nama: 'Makan', tipe: 'expense' },

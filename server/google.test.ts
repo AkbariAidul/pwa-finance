@@ -7,8 +7,8 @@ import {
   itemToRow,
   transactionFromRow,
   transactionToRow
-} from './google';
-import type { Item, StoredCredential, Transaction } from './types';
+} from './google.js';
+import type { Item, StoredCredential, Transaction } from './types.js';
 
 const transaction: Transaction = {
   id: 'tx-1',

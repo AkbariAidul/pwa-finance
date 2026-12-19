@@ -1,11 +1,11 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { InputError, NotFoundError } from './env';
-import { createApp } from './app';
-import { hashPin, resetRateLimitStore } from './auth';
-import { DEFAULT_CATEGORIES } from './constants';
-import type { Store } from './store';
-import type { Category, StoredCredential, Transaction } from './types';
+import { InputError, NotFoundError } from './env.js';
+import { createApp } from './app.js';
+import { hashPin, resetRateLimitStore } from './auth.js';
+import { DEFAULT_CATEGORIES } from './constants.js';
+import type { Store } from './store.js';
+import type { Category, StoredCredential, Transaction } from './types.js';
 
 class MemoryStore implements Store {
   transactions: Transaction[] = [];

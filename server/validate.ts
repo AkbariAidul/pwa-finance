@@ -1,6 +1,6 @@
-import { DEFAULT_CATEGORIES } from './constants';
-import { InputError } from './env';
-import type { Category, CategoryType, ItemDraft, ParsedResult, TransactionDraft, TxSource, TxType } from './types';
+import { DEFAULT_CATEGORIES } from './constants.js';
+import { InputError } from './env.js';
+import type { Category, CategoryType, ItemDraft, ParsedResult, TransactionDraft, TxSource, TxType } from './types.js';
 
 export function todayJakarta(): string {
   return new Intl.DateTimeFormat('en-CA', {

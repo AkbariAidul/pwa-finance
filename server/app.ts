@@ -10,7 +10,7 @@ import {
   verifyRegistrationResponse
 } from '@simplewebauthn/server';
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
-import { extractFromReceipt, extractFromText } from './ai';
+import { extractFromReceipt, extractFromText } from './ai.js';
 import {
   CHALLENGE_COOKIE,
   SESSION_COOKIE,
@@ -24,17 +24,17 @@ import {
   recordRateLimitFailure,
   verifyPin,
   verifySessionToken
-} from './auth';
-import { AiError, ConfigError, InputError, NotFoundError, missingConfig, originFromRequest, requireEnv } from './env';
-import { getStore } from './google';
-import type { Store } from './store';
-import type { Category, StoredCredential, Transaction } from './types';
+} from './auth.js';
+import { AiError, ConfigError, InputError, NotFoundError, missingConfig, originFromRequest, requireEnv } from './env.js';
+import { getStore } from './google.js';
+import type { Store } from './store.js';
+import type { Category, StoredCredential, Transaction } from './types.js';
 import {
   categoryTypeFromClient,
   decodeImageDataUrl,
   draftFromClient,
   sourceFromClient
-} from './validate';
+} from './validate.js';
 
 interface AppDeps {
   getStore: () => Store;

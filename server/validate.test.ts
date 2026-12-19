@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { InputError } from './env';
-import { DEFAULT_CATEGORIES } from './constants';
+import { InputError } from './env.js';
+import { DEFAULT_CATEGORIES } from './constants.js';
 import {
   allowedCategories,
   coerceNumber,
@@ -13,7 +13,7 @@ import {
   normalizeParsed,
   resolveCategory,
   sourceFromClient
-} from './validate';
+} from './validate.js';
 
 test('coerceNumber understands Indonesian and plain formats', () => {
   assert.equal(coerceNumber('25.000'), 25000);

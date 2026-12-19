@@ -1,9 +1,9 @@
 import { google } from 'googleapis';
 import type { OAuth2Client } from 'google-auth-library';
-import { ConfigError, InputError, NotFoundError, optionalEnv, requireEnv } from './env';
-import { DEFAULT_CATEGORIES, SHEET_HEADERS } from './constants';
-import type { Store } from './store';
-import type { Category, CategoryType, Item, StoredCredential, Transaction, TxSource, TxType } from './types';
+import { ConfigError, InputError, NotFoundError, optionalEnv, requireEnv } from './env.js';
+import { DEFAULT_CATEGORIES, SHEET_HEADERS } from './constants.js';
+import type { Store } from './store.js';
+import type { Category, CategoryType, Item, StoredCredential, Transaction, TxSource, TxType } from './types.js';
 
 type SheetName = keyof typeof SHEET_HEADERS;
 

@@ -1,4 +1,4 @@
-import { hashPin } from '../server/auth';
+import { hashPin } from '../server/auth.js';
 
 const pin = process.argv[2];
 if (!pin) {

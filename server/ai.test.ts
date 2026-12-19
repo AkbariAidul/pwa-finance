@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AiError } from './env';
-import { extractFromReceipt, extractFromText, parseJsonContent } from './ai';
-import type { Category } from './types';
+import { AiError } from './env.js';
+import { extractFromReceipt, extractFromText, parseJsonContent } from './ai.js';
+import type { Category } from './types.js';
 
 const CATEGORIES: Category[] = [
   { nama: 'Makan', tipe: 'expense' },

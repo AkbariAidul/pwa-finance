@@ -1,6 +1,6 @@
-import { AiError, optionalEnv, requireEnv } from './env';
-import type { Category, ParsedResult } from './types';
-import { normalizeParsed, todayJakarta } from './validate';
+import { AiError, optionalEnv, requireEnv } from './env.js';
+import type { Category, ParsedResult } from './types.js';
+import { normalizeParsed, todayJakarta } from './validate.js';
 
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 

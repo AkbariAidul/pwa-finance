@@ -14,7 +14,7 @@ import {
   verifyPin,
   verifySessionToken,
   verifySignedPayload
-} from './auth';
+} from './auth.js';
 
 const SECRET = 'a'.repeat(32) + '-secret-for-tests-only';
 
