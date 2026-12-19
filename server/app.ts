@@ -350,7 +350,9 @@ export function createApp(deps: Partial<AppDeps> = {}): Hono {
     let receiptFileId = '';
     let receiptUrl = '';
 
-    if (source === 'receipt') {
+    const hasReceiptImage =
+      body.receiptImage !== undefined && body.receiptImage !== null && body.receiptImage !== '';
+    if (source === 'receipt' || hasReceiptImage) {
       const image = decodeImageDataUrl(body.receiptImage);
       const uploaded = await store.uploadReceipt(id, draft.date, image.buffer, image.mime);
       receiptFileId = uploaded.fileId;

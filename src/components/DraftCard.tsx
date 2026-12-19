@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Category, Draft, ItemDraft } from '../types';
 import {
@@ -12,6 +13,7 @@ import {
   updatedItem
 } from '../format';
 import { Icon } from '../icons';
+import { ReceiptUpload } from './ReceiptUpload';
 
 interface DraftCardProps {
   draft: Draft;
@@ -25,9 +27,11 @@ interface DraftCardProps {
 }
 
 export function DraftCard({ draft, index, total, categories, saving, onChange, onRemove, onSave }: DraftCardProps) {
+  const [receiptBusy, setReceiptBusy] = useState(false);
   const allowed = allowedCategories(categories, draft.type);
   const mismatch = draftMismatch(draft);
   const hasBreakdown = draft.items.length > 0 || draft.subtotal !== null || draft.tax !== null || draft.discount !== null;
+  const busy = saving || receiptBusy;
 
   const changeType = (nextType: Draft['type']) => {
     if (nextType === draft.type) return;
@@ -50,7 +54,7 @@ export function DraftCard({ draft, index, total, categories, saving, onChange, o
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!saving) onSave();
+    if (!busy) onSave();
   };
 
   const sourceIcon = draft.source === 'receipt' ? 'receipt' : draft.source === 'voice' ? 'mic' : 'sparkles';
@@ -90,9 +94,6 @@ export function DraftCard({ draft, index, total, categories, saving, onChange, o
               Pemasukan
             </button>
           </div>
-          {draft.receiptImage && (
-            <img className="draft-thumb" src={draft.receiptImage} alt="Pratinjau struk yang dianalisa" />
-          )}
         </div>
 
         <div className="field-grid">
@@ -155,6 +156,27 @@ export function DraftCard({ draft, index, total, categories, saving, onChange, o
               maxLength={500}
             />
           </label>
+        </div>
+
+        <div className="receipt-field">
+          <div className="receipt-field-head">
+            <strong>{draft.source === 'receipt' ? 'Foto struk' : 'Foto struk (opsional)'}</strong>
+            <span>
+              {draft.source === 'receipt'
+                ? 'Foto dari tab Struk yang dianalisa.'
+                : 'Lampirkan foto struk ke transaksi ini.'}
+            </span>
+          </div>
+          <ReceiptUpload
+            value={draft.receiptImage}
+            onChange={(image) => onChange({ receiptImage: image })}
+            label="Upload foto struk"
+            hint="JPEG, PNG, atau WebP. Opsional."
+            removable={draft.source !== 'receipt'}
+            compact
+            disabled={saving}
+            onBusyChange={setReceiptBusy}
+          />
         </div>
 
         {hasBreakdown && (
@@ -255,10 +277,10 @@ export function DraftCard({ draft, index, total, categories, saving, onChange, o
         )}
 
         <div className="draft-actions">
-          <button type="button" className="button button--ghost" onClick={onRemove} disabled={saving}>
+          <button type="button" className="button button--ghost" onClick={onRemove} disabled={busy}>
             Buang
           </button>
-          <button type="submit" className="button button--primary" disabled={saving || draft.amount <= 0}>
+          <button type="submit" className="button button--primary" disabled={busy || draft.amount <= 0}>
             {saving ? <span className="spinner" aria-hidden="true" /> : <Icon name="check" size={18} />}
             {saving ? 'Menyimpan...' : 'Simpan transaksi'}
           </button>

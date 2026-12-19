@@ -13,8 +13,7 @@
     "google-auth": "node --env-file-if-exists=.env scripts/google-auth.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/fraunces": "^5.3.2",
-    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "@fontsource/poppins": "^5.3.1",
     "@hono/node-server": "^2.1.13",
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.1",

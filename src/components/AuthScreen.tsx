@@ -7,10 +7,11 @@ import { BrandMark, Icon } from '../icons';
 
 interface AuthScreenProps {
   status: AuthStatus;
+  locked?: boolean;
   onAuthed: () => Promise<void>;
 }
 
-export function AuthScreen({ status, onAuthed }: AuthScreenProps) {
+export function AuthScreen({ status, locked = false, onAuthed }: AuthScreenProps) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -56,6 +57,58 @@ export function AuthScreen({ status, onAuthed }: AuthScreenProps) {
   };
 
   const busy = submitting || passkeyBusy;
+  const passkeyFirst = locked && status.hasPasskey;
+
+  const pinForm = (
+    <form onSubmit={(event) => void submitPin(event)} className="pin-form">
+      <label className="field" htmlFor="pin-input">
+        <span>PIN</span>
+        <input
+          id="pin-input"
+          className="pin-input"
+          type="password"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="off"
+          maxLength={12}
+          value={pin}
+          onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
+          placeholder="••••••"
+          autoFocus={!passkeyFirst}
+          aria-describedby="pin-hint"
+        />
+      </label>
+      <p id="pin-hint" className="fine-print">
+        Masukkan 6–12 digit PIN yang sudah kamu atur di server.
+      </p>
+      {error && (
+        <div className="notice notice--error" role="alert">
+          <Icon name="alert" size={17} />
+          <span>{error}</span>
+        </div>
+      )}
+      <button
+        type="submit"
+        className={`button ${passkeyFirst ? 'button--ghost' : 'button--primary'} button--block`}
+        disabled={busy || pin.length < 6}
+      >
+        {submitting ? <span className="spinner" aria-hidden="true" /> : <Icon name="lock" size={18} />}
+        {submitting ? 'Memeriksa...' : 'Masuk dengan PIN'}
+      </button>
+    </form>
+  );
+
+  const passkeyButton = status.hasPasskey ? (
+    <button
+      type="button"
+      className={`button ${passkeyFirst ? 'button--primary' : 'button--secondary'} button--block`}
+      onClick={() => void loginWithPasskey()}
+      disabled={busy}
+    >
+      {passkeyBusy ? <span className="spinner" aria-hidden="true" /> : <Icon name="fingerprint" size={20} />}
+      {passkeyBusy ? 'Menunggu perangkat...' : locked ? 'Buka dengan Face ID / sidik jari' : 'Masuk dengan Face ID / sidik jari'}
+    </button>
+  ) : null;
 
   return (
     <div className="gate">
@@ -63,78 +116,54 @@ export function AuthScreen({ status, onAuthed }: AuthScreenProps) {
       <div className="gate-glow" aria-hidden="true" />
       <header className="gate-brand">
         <BrandMark size="lg" />
-        <p className="gate-kicker">Keuangan pribadi · pencatatan harian</p>
+        <p className="gate-kicker">{locked ? 'Aplikasi terkunci' : 'Keuangan pribadi · pencatatan harian'}</p>
         <h1>
           Saku<span>.</span>
         </h1>
-        <p className="gate-tagline">Catat duit tanpa ribet. Biar tenang, bukan pusing.</p>
+        <p className="gate-tagline">
+          {locked ? 'Verifikasi dulu untuk membuka catatanmu.' : 'Catat duit tanpa ribet. Biar tenang, bukan pusing.'}
+        </p>
       </header>
 
       <main className="gate-card auth-card">
         <div className="auth-card-head">
           <span className="gate-lock">
-            <Icon name="lock" size={20} />
+            <Icon name={locked ? 'fingerprint' : 'lock'} size={20} />
           </span>
           <div>
-            <p className="eyebrow">Masuk dulu</p>
-            <h2>Buka catatanmu</h2>
+            <p className="eyebrow">{locked ? 'Sesi terkunci' : 'Masuk dulu'}</p>
+            <h2>{locked ? 'Buka dengan Face ID' : 'Buka catatanmu'}</h2>
           </div>
         </div>
 
-        <form onSubmit={(event) => void submitPin(event)} className="pin-form">
-          <label className="field" htmlFor="pin-input">
-            <span>PIN</span>
-            <input
-              id="pin-input"
-              className="pin-input"
-              type="password"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              autoComplete="off"
-              maxLength={12}
-              value={pin}
-              onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
-              placeholder="••••••"
-              autoFocus
-              aria-describedby="pin-hint"
-            />
-          </label>
-          <p id="pin-hint" className="fine-print">
-            Masukkan 6–12 digit PIN yang sudah kamu atur di server.
-          </p>
-          {error && (
-            <div className="notice notice--error" role="alert">
-              <Icon name="alert" size={17} />
-              <span>{error}</span>
-            </div>
-          )}
-          <button type="submit" className="button button--primary button--block" disabled={busy || pin.length < 6}>
-            {submitting ? <span className="spinner" aria-hidden="true" /> : <Icon name="lock" size={18} />}
-            {submitting ? 'Memeriksa...' : 'Masuk dengan PIN'}
-          </button>
-        </form>
-
-        {status.hasPasskey && (
+        {passkeyFirst ? (
           <>
+            {passkeyButton}
             <div className="gate-divider">
-              <span>atau</span>
+              <span>atau pakai PIN</span>
             </div>
-            <button
-              type="button"
-              className="button button--secondary button--block"
-              onClick={() => void loginWithPasskey()}
-              disabled={busy}
-            >
-              {passkeyBusy ? <span className="spinner" aria-hidden="true" /> : <Icon name="fingerprint" size={20} />}
-              {passkeyBusy ? 'Menunggu perangkat...' : 'Masuk dengan Face ID / sidik jari'}
-            </button>
+            {pinForm}
+          </>
+        ) : (
+          <>
+            {pinForm}
+            {status.hasPasskey && (
+              <>
+                <div className="gate-divider">
+                  <span>atau</span>
+                </div>
+                {passkeyButton}
+              </>
+            )}
           </>
         )}
 
         <p className="gate-note">
-          {status.hasPasskey
-            ? 'PIN tetap jadi cadangan kalau biometrik tidak tersedia.'
-            : 'Face ID atau sidik jari bisa diaktifkan setelah masuk lewat menu Pengaturan.'}
+          {locked
+            ? 'Aplikasi terkunci setiap kali dibuka ulang. PIN tetap jadi cadangan.'
+            : status.hasPasskey
+              ? 'PIN tetap jadi cadangan kalau biometrik tidak tersedia.'
+              : 'Face ID atau sidik jari bisa diaktifkan setelah masuk lewat menu Pengaturan.'}
         </p>
       </main>
 

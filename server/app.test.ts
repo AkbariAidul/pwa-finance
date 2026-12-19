@@ -241,7 +241,7 @@ test('failed sheet write after receipt upload trashes uploaded file', async () =
   assert.equal(store.transactions.length, 0);
 });
 
-test('receipt source requires a valid image and manual source ignores image', async () => {
+test('receipt source requires a valid image and other sources accept optional image', async () => {
   const { app, store } = setup();
   const { cookie } = await login(app);
 
@@ -260,7 +260,10 @@ test('receipt source requires a valid image and manual source ignores image', as
     jsonRequest('/api/transactions', 'POST', { transaction: sampleTransaction({ source: 'manual' }), receiptImage: JPEG }, cookie)
   );
   assert.equal(manual.status, 201);
-  assert.equal(store.uploads.length, 0);
+  const manualBody = (await manual.json()) as { transaction: Transaction };
+  assert.equal(store.uploads.length, 1);
+  assert.equal(manualBody.transaction.receipt_file_id, `drive-${manualBody.transaction.id}`);
+  assert.match(manualBody.transaction.receipt_url, /^https:\/\/drive\.google\.com\//);
 });
 
 test('categories endpoint validates input and rejects duplicates', async () => {

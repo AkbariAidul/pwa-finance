@@ -37,6 +37,7 @@ export default function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [locked, setLocked] = useState(false);
 
   const showToast = useCallback((message: string, tone: 'ok' | 'err' = 'ok') => {
     setToast({ id: Date.now(), message, tone });
@@ -108,7 +109,13 @@ export default function App() {
       const next = await api.status();
       setStatus(next);
       setDataLoaded(false);
-      if (next.authenticated) await loadData();
+      if (next.authenticated) {
+        if (next.hasPasskey) {
+          setLocked(true);
+        } else {
+          await loadData();
+        }
+      }
     } catch (caught) {
       setBootError(caught instanceof Error ? caught.message : 'Gagal terhubung ke server.');
     } finally {
@@ -122,6 +129,7 @@ export default function App() {
 
   useEffect(() => {
     const onUnauthorized = () => {
+      setLocked(false);
       setStatus((previous) => (previous ? { ...previous, authenticated: false } : previous));
       setTransactions([]);
       setCategories([]);
@@ -136,6 +144,7 @@ export default function App() {
     const next = await api.status();
     setStatus(next);
     if (next.authenticated) {
+      setLocked(false);
       setTab('catat');
       await loadData();
     }
@@ -147,6 +156,7 @@ export default function App() {
     } catch {
       // Even if logout request fails, drop local state.
     }
+    setLocked(false);
     setStatus((previous) => (previous ? { ...previous, authenticated: false } : previous));
     setTransactions([]);
     setCategories([]);
@@ -218,8 +228,8 @@ export default function App() {
     return <SetupScreen missing={status.missing} onRetry={async () => { await refreshStatus(); }} />;
   }
 
-  if (!status.authenticated) {
-    return <AuthScreen status={status} onAuthed={handleAuthed} />;
+  if (!status.authenticated || locked) {
+    return <AuthScreen status={status} locked={locked} onAuthed={handleAuthed} />;
   }
 
   const initialError = dataError && !dataLoaded;

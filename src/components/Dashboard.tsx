@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, FormEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 import { api } from '../api';
 import {
   allowedCategories,
@@ -12,10 +12,10 @@ import {
   todayLocal
 } from '../format';
 import { Icon } from '../icons';
-import { compressReceiptImage } from '../image';
 import type { Category, Draft, Transaction, TxType } from '../types';
 import { useSpeech } from '../useSpeech';
 import { DraftCard } from './DraftCard';
+import { ReceiptUpload } from './ReceiptUpload';
 
 interface DashboardProps {
   transactions: Transaction[];
@@ -36,7 +36,7 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
   const [mode, setMode] = useState<InputMode>('text');
   const [text, setText] = useState('');
   const [processing, setProcessing] = useState(false);
-  const [compressing, setCompressing] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
   const [error, setError] = useState('');
   const [draftError, setDraftError] = useState('');
   const [clarification, setClarification] = useState('');
@@ -44,7 +44,6 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [receiptPreview, setReceiptPreview] = useState('');
   const [receiptName, setReceiptName] = useState('');
-  const receiptInputRef = useRef<HTMLInputElement>(null);
   const speech = useSpeech((value) => setText(value));
 
   const [manualType, setManualType] = useState<TxType>('expense');
@@ -53,6 +52,8 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
   const [manualDate, setManualDate] = useState(todayLocal());
   const [manualNote, setManualNote] = useState('');
   const [manualMerchant, setManualMerchant] = useState('');
+  const [manualReceiptImage, setManualReceiptImage] = useState<string | undefined>();
+  const [manualReceiptName, setManualReceiptName] = useState('');
   const [manualSaving, setManualSaving] = useState(false);
 
   useEffect(() => {
@@ -150,23 +151,6 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
     }
   };
 
-  const handleReceiptFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    setError('');
-    setCompressing(true);
-    try {
-      const dataUrl = await compressReceiptImage(file);
-      setReceiptPreview(dataUrl);
-      setReceiptName(file.name);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Gagal membaca foto struk.');
-    } finally {
-      setCompressing(false);
-    }
-  };
-
   const analyzeReceipt = async () => {
     if (!receiptPreview) {
       setError('Pilih atau foto struk dulu.');
@@ -199,6 +183,7 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
 
   const submitManual = async (event: FormEvent) => {
     event.preventDefault();
+    if (manualSaving || uploadBusy) return;
     if (manualAmount <= 0) {
       setError('Nominal harus lebih dari 0.');
       return;
@@ -223,13 +208,16 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
           tax: null,
           discount: null,
           items: []
-        }
+        },
+        receiptImage: manualReceiptImage
       });
       onAdded(result.transaction);
       onToast('Transaksi tersimpan.');
       setManualAmount(0);
       setManualNote('');
       setManualMerchant('');
+      setManualReceiptImage(undefined);
+      setManualReceiptName('');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Gagal menyimpan transaksi.');
     } finally {
@@ -264,7 +252,7 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
           discount: draft.discount,
           items: draft.items.map(({ name, qty, unit_price, line_total }) => ({ name, qty, unit_price, line_total }))
         },
-        receiptImage: draft.source === 'receipt' ? draft.receiptImage : undefined
+        receiptImage: draft.receiptImage
       });
       setDrafts((previous) => previous.filter((item) => item.key !== draft.key));
       onAdded(result.transaction);
@@ -276,7 +264,7 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
     }
   };
 
-  const busy = processing || compressing;
+  const busy = processing || uploadBusy;
   const panelError = error || (mode === 'voice' ? speech.error : '');
 
   return (
@@ -433,39 +421,18 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
 
             {mode === 'receipt' && (
               <div className="input-panel">
-                <input
-                  ref={receiptInputRef}
-                  id="receipt-file"
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  onChange={(event) => void handleReceiptFile(event)}
+                <ReceiptUpload
+                  value={receiptPreview}
+                  fileName={receiptName}
+                  onChange={(image, name) => {
+                    setReceiptPreview(image ?? '');
+                    setReceiptName(name);
+                  }}
+                  label="Foto atau pilih struk"
+                  hint="JPEG, PNG, atau WebP. Satu struk per foto."
+                  disabled={processing}
+                  onBusyChange={setUploadBusy}
                 />
-                {!receiptPreview ? (
-                  <label htmlFor="receipt-file" className="upload-zone">
-                    <span className="upload-icon">{compressing ? <span className="spinner" /> : <Icon name="camera" size={28} />}</span>
-                    <strong>{compressing ? 'Menyiapkan foto...' : 'Foto atau pilih struk'}</strong>
-                    <span>JPEG, PNG, atau WebP. Satu struk per foto.</span>
-                  </label>
-                ) : (
-                  <div className="receipt-preview-wrap">
-                    <img src={receiptPreview} alt="Pratinjau struk" className="receipt-preview" />
-                    <div className="receipt-preview-meta">
-                      <div>
-                        <strong>{receiptName || 'Foto struk siap'}</strong>
-                        <span>Foto dikompres otomatis sebelum dikirim.</span>
-                      </div>
-                      <button
-                        type="button"
-                        className="button button--ghost button--small"
-                        onClick={() => receiptInputRef.current?.click()}
-                        disabled={busy}
-                      >
-                        Ganti foto
-                      </button>
-                    </div>
-                  </div>
-                )}
                 <div className="composer-foot">
                   <span className="hint">Foto disimpan ke Google Drive setelah kamu konfirmasi.</span>
                   <button type="button" className="button button--primary" onClick={() => void analyzeReceipt()} disabled={busy || !receiptPreview}>
@@ -546,9 +513,28 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
                     />
                   </label>
                 </div>
+                <div className="receipt-field">
+                  <div className="receipt-field-head">
+                    <strong>Foto struk (opsional)</strong>
+                    <span>Lampirkan bukti transaksi ke Google Drive.</span>
+                  </div>
+                  <ReceiptUpload
+                    value={manualReceiptImage}
+                    fileName={manualReceiptName}
+                    onChange={(image, name) => {
+                      setManualReceiptImage(image);
+                      setManualReceiptName(name);
+                    }}
+                    label="Upload foto struk"
+                    hint="JPEG, PNG, atau WebP."
+                    compact
+                    disabled={manualSaving}
+                    onBusyChange={setUploadBusy}
+                  />
+                </div>
                 <div className="composer-foot">
                   <span className="hint">Tanpa AI. Langsung tersimpan ke Google Sheets.</span>
-                  <button type="submit" className="button button--primary" disabled={manualSaving}>
+                  <button type="submit" className="button button--primary" disabled={manualSaving || uploadBusy}>
                     {manualSaving ? <span className="spinner" aria-hidden="true" /> : <Icon name="check" size={18} />}
                     {manualSaving ? 'Menyimpan...' : 'Simpan manual'}
                   </button>
