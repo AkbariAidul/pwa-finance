@@ -229,11 +229,11 @@ export function Settings({
         <div className="settings-actions">
           {installPrompt && (
             <button type="button" className="button button--secondary" onClick={onInstall}>
-              <Icon name="download" size={18} /> Pasang aplikasi Saku
+              <Icon name="download" size={18} /> Pasang aplikasi Sakoo
             </button>
           )}
           <button type="button" className="button button--ghost button--danger-text" onClick={onLogout}>
-            <Icon name="logout" size={18} /> Keluar dari Saku
+            <Icon name="logout" size={18} /> Keluar dari Sakoo
           </button>
         </div>
         {!installPrompt && (

@@ -790,6 +790,10 @@ textarea::placeholder {
 }
 
 .month-switcher .month-current {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   min-width: 112px;
   padding: 0 8px;
   font-size: 0.8rem;
@@ -1124,7 +1128,7 @@ textarea::placeholder {
 
 .segmented--modes {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   width: 100%;
   margin-bottom: 16px;
 }
@@ -1161,20 +1165,12 @@ textarea::placeholder {
   gap: 12px;
 }
 
-.voice-panel {
-  gap: 12px;
-}
-
 .composer-textarea {
   min-height: 112px;
   padding: 14px;
   border-radius: 16px;
   font-size: 1rem;
   line-height: 1.5;
-}
-
-.composer-textarea--voice {
-  min-height: 88px;
 }
 
 .composer-foot {
@@ -2307,6 +2303,46 @@ textarea::placeholder {
 
 .sheet-actions .button--primary {
   flex: 1;
+}
+
+.month-sheet {
+  width: min(440px, 100%);
+}
+
+.month-sheet-year {
+  margin-bottom: 12px;
+}
+
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.month-grid button {
+  min-height: 46px;
+  padding: 8px 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.month-grid button:hover {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+
+.month-grid button.is-active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #ffffff;
+  font-weight: 600;
 }
 
 .delete-confirm {

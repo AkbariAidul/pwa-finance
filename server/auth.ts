@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
-export const SESSION_COOKIE = 'saku_session';
-export const CHALLENGE_COOKIE = 'saku_webauthn';
+export const SESSION_COOKIE = 'sakoo_session';
+export const CHALLENGE_COOKIE = 'sakoo_webauthn';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 

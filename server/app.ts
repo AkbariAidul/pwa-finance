@@ -204,11 +204,11 @@ export function createApp(deps: Partial<AppDeps> = {}): Hono {
     const store = storeOf();
     const credentials = await store.listCredentials();
     const options = await generateRegistrationOptions({
-      rpName: 'Saku',
+      rpName: 'Sakoo',
       rpID: passkeyRpID(origin),
       userName: 'pemilik',
-      userDisplayName: 'Pemilik Saku',
-      userID: new TextEncoder().encode('saku-owner'),
+      userDisplayName: 'Pemilik Sakoo',
+      userID: new TextEncoder().encode('sakoo-owner'),
       excludeCredentials: credentials.map((credential) => ({
         id: credential.id,
         transports: toTransports(credential.transports)

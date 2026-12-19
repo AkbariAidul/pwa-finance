@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, ApiError } from './api';
 import { AuthScreen } from './components/AuthScreen';
 import { Dashboard } from './components/Dashboard';
@@ -23,6 +24,105 @@ function sortTransactions(list: Transaction[]): Transaction[] {
   );
 }
 
+const MONTH_NAMES = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember'
+];
+
+function MonthSheet({
+  value,
+  minYear,
+  onSelect,
+  onClose
+}: {
+  value: string;
+  minYear: number;
+  onSelect: (month: string) => void;
+  onClose: () => void;
+}) {
+  const [year, setYear] = useState(() => Number(value.slice(0, 4)));
+  const maxYear = Math.max(Number(currentMonth().slice(0, 4)) + 1, year);
+  const firstYear = Math.min(minYear, year);
+  const years: number[] = [];
+  for (let option = maxYear; option >= firstYear; option -= 1) years.push(option);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [onClose]);
+
+  return createPortal(
+    <div
+      className="sheet-overlay"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="sheet month-sheet" role="dialog" aria-modal="true" aria-labelledby="month-sheet-title">
+        <div className="sheet-handle" aria-hidden="true" />
+        <div className="sheet-head">
+          <div>
+            <p className="eyebrow">Filter bulan</p>
+            <h2 id="month-sheet-title">Pilih bulan</h2>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Tutup pilih bulan">
+            <Icon name="close" size={20} />
+          </button>
+        </div>
+        <label className="field month-sheet-year">
+          <span>Tahun</span>
+          <select value={year} onChange={(event) => setYear(Number(event.target.value))}>
+            {years.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="month-grid" role="group" aria-label={`Pilih bulan tahun ${year}`}>
+          {MONTH_NAMES.map((name, index) => {
+            const key = `${year}-${String(index + 1).padStart(2, '0')}`;
+            const active = key === value;
+            return (
+              <button
+                key={key}
+                type="button"
+                className={active ? 'is-active' : ''}
+                aria-pressed={active}
+                onClick={() => onSelect(key)}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </div>
+        <button type="button" className="button button--ghost button--block" onClick={() => onSelect(currentMonth())}>
+          <Icon name="calendar" size={17} /> Kembali ke bulan ini
+        </button>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 export default function App() {
   const [status, setStatus] = useState<AuthStatus | null>(null);
   const [bootError, setBootError] = useState('');
@@ -38,9 +138,16 @@ export default function App() {
   const [online, setOnline] = useState(() => navigator.onLine);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [locked, setLocked] = useState(false);
+  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
 
   const showToast = useCallback((message: string, tone: 'ok' | 'err' = 'ok') => {
     setToast({ id: Date.now(), message, tone });
+  }, []);
+
+  const closeMonthPicker = useCallback(() => setMonthPickerOpen(false), []);
+  const selectMonth = useCallback((nextMonth: string) => {
+    setMonth(nextMonth);
+    setMonthPickerOpen(false);
   }, []);
 
   useEffect(() => {
@@ -136,8 +243,8 @@ export default function App() {
       setDataLoaded(false);
       setTab('catat');
     };
-    window.addEventListener('saku:unauthorized', onUnauthorized);
-    return () => window.removeEventListener('saku:unauthorized', onUnauthorized);
+    window.addEventListener('sakoo:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('sakoo:unauthorized', onUnauthorized);
   }, []);
 
   const handleAuthed = async () => {
@@ -181,14 +288,14 @@ export default function App() {
     await installPrompt.prompt();
     const choice = await installPrompt.userChoice;
     setInstallPrompt(null);
-    if (choice.outcome === 'accepted') showToast('Saku dipasang di perangkatmu.');
+    if (choice.outcome === 'accepted') showToast('Sakoo dipasang di perangkatmu.');
   };
 
   if (booting && !status) {
     return (
       <div className="splash">
         <BrandMark size="lg" />
-        <p>Saku.</p>
+        <p>Sakoo.</p>
         <span className="spinner spinner--dark" aria-label="Memuat" />
       </div>
     );
@@ -202,7 +309,7 @@ export default function App() {
         <header className="gate-brand gate-brand--setup">
           <BrandMark size="lg" />
           <h1>
-            Saku<span>.</span>
+            Sakoo<span>.</span>
           </h1>
         </header>
         <main className="gate-card setup-card">
@@ -233,6 +340,13 @@ export default function App() {
   }
 
   const initialError = dataError && !dataLoaded;
+  const minPickerYear = transactions.reduce(
+    (earliest, transaction) => {
+      const year = Number(transaction.tx_date.slice(0, 4));
+      return Number.isFinite(year) && year > 0 ? Math.min(earliest, year) : earliest;
+    },
+    Number(currentMonth().slice(0, 4)) - 5
+  );
 
   return (
     <div className="app-shell">
@@ -246,7 +360,7 @@ export default function App() {
         <div className="topbar-brand">
           <BrandMark size="sm" />
           <span className="brand-word">
-            Saku<span>.</span>
+            Sakoo<span>.</span>
           </span>
         </div>
         {tab !== 'atur' ? (
@@ -257,10 +371,13 @@ export default function App() {
             <button
               type="button"
               className="month-current"
-              onClick={() => setMonth(currentMonth())}
-              title="Kembali ke bulan ini"
+              onClick={() => setMonthPickerOpen(true)}
+              title="Pilih bulan"
+              aria-haspopup="dialog"
+              aria-expanded={monthPickerOpen}
             >
               {monthLabel(month)}
+              <Icon name="chevronDown" size={14} />
             </button>
             <button type="button" onClick={() => setMonth((value) => shiftMonth(value, 1))} aria-label="Bulan berikutnya">
               <Icon name="chevronRight" size={18} />
@@ -342,6 +459,10 @@ export default function App() {
           <span>Atur</span>
         </button>
       </nav>
+
+      {monthPickerOpen && (
+        <MonthSheet value={month} minYear={minPickerYear} onSelect={selectMonth} onClose={closeMonthPicker} />
+      )}
 
       {toast && (
         <div className={`toast toast--${toast.tone}`} role="status" aria-live="polite">

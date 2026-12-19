@@ -25,7 +25,7 @@ interface DashboardProps {
   onToast: (message: string, tone?: 'ok' | 'err') => void;
 }
 
-type InputMode = 'text' | 'voice' | 'receipt' | 'manual';
+type InputMode = 'text' | 'receipt' | 'manual';
 
 function draftKey(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
@@ -34,6 +34,7 @@ function draftKey(): string {
 
 export function Dashboard({ transactions, categories, month, onAdded, onToast }: DashboardProps) {
   const [mode, setMode] = useState<InputMode>('text');
+  const [inputSource, setInputSource] = useState<'text' | 'voice'>('text');
   const [text, setText] = useState('');
   const [processing, setProcessing] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
@@ -44,7 +45,10 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [receiptPreview, setReceiptPreview] = useState('');
   const [receiptName, setReceiptName] = useState('');
-  const speech = useSpeech((value) => setText(value));
+  const speech = useSpeech((value) => {
+    setText(value);
+    setInputSource(value.trim() ? 'voice' : 'text');
+  });
 
   const [manualType, setManualType] = useState<TxType>('expense');
   const [manualAmount, setManualAmount] = useState(0);
@@ -64,7 +68,7 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
   }, [categories, manualType, manualCategory]);
 
   useEffect(() => {
-    if (mode !== 'voice') speech.stop();
+    if (mode !== 'text') speech.stop();
   }, [mode, speech.stop]);
 
   useEffect(() => {
@@ -123,7 +127,7 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
   const parseTextInput = async () => {
     const trimmed = text.trim();
     if (!trimmed) {
-      setError(mode === 'voice' ? 'Ucapkan atau tulis transaksi dulu.' : 'Tulis transaksi dulu, misalnya "makan siang 25rb".');
+      setError('Tulis atau ucapkan transaksi dulu, misalnya "makan siang 25rb".');
       return;
     }
     if (speech.listening) speech.stop();
@@ -131,8 +135,7 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
     setError('');
     setClarification('');
     try {
-      const source = mode === 'voice' ? 'voice' : 'text';
-      const result = await api.parseText(trimmed, source);
+      const result = await api.parseText(trimmed, inputSource);
       if (result.clarification) setClarification(result.clarification);
       if (result.transactions.length) {
         addDrafts(
@@ -143,6 +146,7 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
           }))
         );
         setText('');
+        setInputSource('text');
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Gagal memproses transaksi.');
@@ -265,7 +269,7 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
   };
 
   const busy = processing || uploadBusy;
-  const panelError = error || (mode === 'voice' ? speech.error : '');
+  const panelError = error || (mode === 'text' ? speech.error : '');
 
   return (
     <div className="dashboard">
@@ -281,7 +285,7 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
           </div>
           <div className="hero-seal" aria-hidden="true">
             <Icon name="wallet" size={24} />
-            <span>SAKU</span>
+            <span>SAKOO</span>
           </div>
         </div>
         <div className="hero-stats">
@@ -329,10 +333,9 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
               {(
                 [
                   ['text', 'Teks', 'keyboard'],
-                  ['voice', 'Suara', 'mic'],
                   ['receipt', 'Struk', 'camera'],
                   ['manual', 'Manual', 'edit']
-                ] as Array<[InputMode, string, 'keyboard' | 'mic' | 'camera' | 'edit']>
+                ] as Array<[InputMode, string, 'keyboard' | 'camera' | 'edit']>
               ).map(([value, label, icon]) => (
                 <button
                   key={value}
@@ -350,6 +353,25 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
 
             {mode === 'text' && (
               <div className="input-panel">
+                <div className="voice-stage">
+                  <button
+                    type="button"
+                    className={`mic-button ${speech.listening ? 'is-listening' : ''}`}
+                    onClick={() => (speech.listening ? speech.stop() : speech.start(text))}
+                    disabled={processing}
+                    aria-label={speech.listening ? 'Berhenti merekam' : 'Mulai bicara'}
+                  >
+                    <Icon name={speech.listening ? 'stop' : 'mic'} size={26} />
+                  </button>
+                  <div className="voice-copy">
+                    <strong>{speech.listening ? 'Mendengarkan...' : 'Bicara atau tulis langsung'}</strong>
+                    <span>
+                      {speech.supported
+                        ? 'Ketuk mikrofon lalu bicara, atau ketik di kotak bawah. Hasil suara bisa diedit.'
+                        : 'Browser ini belum mendukung input suara. Ketik saja di kotak bawah.'}
+                    </span>
+                  </div>
+                </div>
                 <label className="sr-only" htmlFor="ai-text">
                   Tulis transaksi
                 </label>
@@ -358,7 +380,11 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
                   className="composer-textarea"
                   rows={3}
                   value={text}
-                  onChange={(event) => setText(event.target.value)}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setText(value);
+                    if (!value.trim()) setInputSource('text');
+                  }}
                   placeholder={'Contoh: makan siang 25rb, ojek ke kantor 12rb\nAtau: gaji masuk 5jt'}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -368,49 +394,7 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
                   }}
                 />
                 <div className="composer-foot">
-                  <span className="hint">Tulis bebas. Bisa beberapa transaksi sekaligus.</span>
-                  <button type="button" className="button button--primary" onClick={() => void parseTextInput()} disabled={busy}>
-                    {processing ? <span className="spinner" aria-hidden="true" /> : <Icon name="sparkles" size={18} />}
-                    {processing ? 'Membaca...' : 'Proses'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {mode === 'voice' && (
-              <div className="input-panel voice-panel">
-                <div className="voice-stage">
-                  <button
-                    type="button"
-                    className={`mic-button ${speech.listening ? 'is-listening' : ''}`}
-                    onClick={() => (speech.listening ? speech.stop() : speech.start(text))}
-                    disabled={processing}
-                    aria-label={speech.listening ? 'Berhenti merekam' : 'Mulai bicara'}
-                  >
-                    <Icon name={speech.listening ? 'stop' : 'mic'} size={30} />
-                  </button>
-                  <div className="voice-copy">
-                    <strong>{speech.listening ? 'Mendengarkan...' : 'Ketuk mikrofon lalu bicara'}</strong>
-                    <span>
-                      {speech.supported
-                        ? 'Contoh: "beli kopi dua puluh lima ribu, bayar pakai qris".'
-                        : 'Browser ini belum mendukung input suara. Ketik saja di kotak bawah.'}
-                    </span>
-                  </div>
-                </div>
-                <label className="sr-only" htmlFor="voice-text">
-                  Hasil suara
-                </label>
-                <textarea
-                  id="voice-text"
-                  className="composer-textarea composer-textarea--voice"
-                  rows={3}
-                  value={text}
-                  onChange={(event) => setText(event.target.value)}
-                  placeholder="Hasil suara akan muncul di sini dan bisa diedit."
-                />
-                <div className="composer-foot">
-                  <span className="hint">Suara diproses browser. Cek transkrip sebelum diproses.</span>
+                  <span className="hint">Tulis bebas atau pakai mikrofon. Bisa beberapa transaksi sekaligus.</span>
                   <button type="button" className="button button--primary" onClick={() => void parseTextInput()} disabled={busy}>
                     {processing ? <span className="spinner" aria-hidden="true" /> : <Icon name="sparkles" size={18} />}
                     {processing ? 'Membaca...' : 'Proses'}

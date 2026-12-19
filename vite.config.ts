@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'],
       manifest: {
-        name: 'Saku — Catat Keuangan',
-        short_name: 'Saku',
+        name: 'Sakoo — Catat Keuangan',
+        short_name: 'Sakoo',
         description: 'Catat pemasukan dan pengeluaran lewat teks, suara, atau foto struk.',
         lang: 'id',
         start_url: '/',

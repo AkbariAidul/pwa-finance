@@ -9,6 +9,7 @@ export type IconName =
   | 'settings'
   | 'chevronLeft'
   | 'chevronRight'
+  | 'chevronDown'
   | 'plus'
   | 'trash'
   | 'close'
@@ -62,6 +63,7 @@ const PATHS: Record<IconName, string[]> = {
   ],
   chevronLeft: ['M15 18l-6-6 6-6'],
   chevronRight: ['M9 18l6-6-6-6'],
+  chevronDown: ['M6 9l6 6 6-6'],
   plus: ['M12 5v14', 'M5 12h14'],
   trash: [
     'M3 6h18',

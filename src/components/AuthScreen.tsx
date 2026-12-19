@@ -118,7 +118,7 @@ export function AuthScreen({ status, locked = false, onAuthed }: AuthScreenProps
         <BrandMark size="lg" />
         <p className="gate-kicker">{locked ? 'Aplikasi terkunci' : 'Keuangan pribadi · pencatatan harian'}</p>
         <h1>
-          Saku<span>.</span>
+          Sakoo<span>.</span>
         </h1>
         <p className="gate-tagline">
           {locked ? 'Verifikasi dulu untuk membuka catatanmu.' : 'Catat duit tanpa ribet. Biar tenang, bukan pusing.'}

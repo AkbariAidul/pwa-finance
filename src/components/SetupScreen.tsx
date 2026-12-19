@@ -26,7 +26,7 @@ export function SetupScreen({ missing, onRetry }: SetupScreenProps) {
         <BrandMark size="lg" />
         <p className="gate-kicker">Konfigurasi server</p>
         <h1>
-          Saku<span>.</span>
+          Sakoo<span>.</span>
         </h1>
       </header>
 

@@ -83,7 +83,7 @@ function setup() {
 }
 
 function cookieFrom(response: Response): string {
-  const raw = response.headers.getSetCookie().find((value) => value.startsWith('saku_session='));
+  const raw = response.headers.getSetCookie().find((value) => value.startsWith('sakoo_session='));
   assert.ok(raw, 'session cookie must be set');
   return raw.split(';')[0];
 }
@@ -92,7 +92,7 @@ function jsonRequest(path: string, method: string, body: unknown, cookie?: strin
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (cookie) headers.Cookie = cookie;
   if (ip) headers['X-Forwarded-For'] = ip;
-  return new Request(`https://saku.test${path}`, {
+  return new Request(`https://sakoo.test${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body)
@@ -129,19 +129,19 @@ beforeEach(() => {
 
 test('auth status and middleware protect private routes', async () => {
   const { app } = setup();
-  const status = await app.request('https://saku.test/api/auth/status');
+  const status = await app.request('https://sakoo.test/api/auth/status');
   assert.equal(status.status, 200);
   const body = (await status.json()) as Record<string, unknown>;
   assert.equal(body.configured, true);
   assert.equal(body.authenticated, false);
   assert.equal(body.hasPasskey, false);
 
-  const denied = await app.request('https://saku.test/api/transactions');
+  const denied = await app.request('https://sakoo.test/api/transactions');
   assert.equal(denied.status, 401);
   assert.equal(denied.headers.get('cache-control'), 'no-store');
   assert.equal(denied.headers.get('x-content-type-options'), 'nosniff');
 
-  const logout = await app.request('https://saku.test/api/auth/logout', { method: 'POST' });
+  const logout = await app.request('https://sakoo.test/api/auth/logout', { method: 'POST' });
   assert.equal(logout.status, 200);
 });
 
@@ -160,12 +160,12 @@ test('PIN login issues session cookie and respects rate limit', async () => {
   assert.ok(Number(blocked.headers.get('retry-after')) > 0);
 
   const { setCookies, cookie } = await login(app);
-  const sessionCookie = setCookies.find((value) => value.startsWith('saku_session=')) ?? '';
+  const sessionCookie = setCookies.find((value) => value.startsWith('sakoo_session=')) ?? '';
   assert.match(sessionCookie, /HttpOnly/i);
   assert.match(sessionCookie, /Secure/i);
   assert.match(sessionCookie, /SameSite=Lax/i);
 
-  const status = await app.request(new Request('https://saku.test/api/auth/status', { headers: { Cookie: cookie } }));
+  const status = await app.request(new Request('https://sakoo.test/api/auth/status', { headers: { Cookie: cookie } }));
   const body = (await status.json()) as Record<string, unknown>;
   assert.equal(body.authenticated, true);
 });
@@ -174,7 +174,7 @@ test('transaction CRUD works and never auto-trusts client receipt fields', async
   const { app, store } = setup();
   const { cookie } = await login(app);
 
-  const empty = await app.request(new Request('https://saku.test/api/transactions', { headers: { Cookie: cookie } }));
+  const empty = await app.request(new Request('https://sakoo.test/api/transactions', { headers: { Cookie: cookie } }));
   assert.deepEqual(await empty.json(), { transactions: [] });
 
   const created = await app.request(
@@ -220,7 +220,7 @@ test('transaction CRUD works and never auto-trusts client receipt fields', async
   assert.equal(missing.status, 404);
 
   const removed = await app.request(
-    new Request(`https://saku.test/api/transactions/${tx.id}`, { method: 'DELETE', headers: { Cookie: cookie } })
+    new Request(`https://sakoo.test/api/transactions/${tx.id}`, { method: 'DELETE', headers: { Cookie: cookie } })
   );
   assert.equal(removed.status, 200);
   assert.equal(store.transactions.length, 0);
@@ -270,7 +270,7 @@ test('categories endpoint validates input and rejects duplicates', async () => {
   const { app } = setup();
   const { cookie } = await login(app);
 
-  const list = await app.request(new Request('https://saku.test/api/categories', { headers: { Cookie: cookie } }));
+  const list = await app.request(new Request('https://sakoo.test/api/categories', { headers: { Cookie: cookie } }));
   const listBody = (await list.json()) as { categories: Category[] };
   assert.equal(listBody.categories.length, DEFAULT_CATEGORIES.length);
 
@@ -317,14 +317,14 @@ test('passkey login options require registered credentials', async () => {
   const body = (await options.json()) as { challenge: string; allowCredentials: Array<{ id: string }> };
   assert.ok(body.challenge.length > 10);
   assert.equal(body.allowCredentials[0].id, 'cred-1');
-  assert.ok(options.headers.getSetCookie().some((value) => value.startsWith('saku_webauthn=')));
+  assert.ok(options.headers.getSetCookie().some((value) => value.startsWith('sakoo_webauthn=')));
 
   const deniedRegister = await app.request(jsonRequest('/api/auth/passkey/register/options', 'POST', {}));
   assert.equal(deniedRegister.status, 401);
   const register = await app.request(jsonRequest('/api/auth/passkey/register/options', 'POST', {}, cookie, '10.0.0.11'));
   assert.equal(register.status, 200);
   const registerBody = (await register.json()) as { rp: { id: string }; excludeCredentials: Array<{ id: string }> };
-  assert.equal(registerBody.rp.id, 'saku.test');
+  assert.equal(registerBody.rp.id, 'sakoo.test');
   assert.equal(registerBody.excludeCredentials[0].id, 'cred-1');
 });
 
@@ -332,7 +332,7 @@ test('auth status hides unconfigured env names without leaking values', async ()
   const { app } = setup();
   delete process.env.GROQ_API_KEY;
   process.env.SESSION_SECRET = 'short';
-  const response = await app.request('https://saku.test/api/auth/status');
+  const response = await app.request('https://sakoo.test/api/auth/status');
   const body = (await response.json()) as { configured: boolean; missing: string[] };
   assert.equal(body.configured, false);
   assert.ok(body.missing.includes('GROQ_API_KEY'));

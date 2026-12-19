@@ -1,4 +1,4 @@
-# Saku
+# Sakoo
 
 PWA keuangan pribadi berbahasa Indonesia. Catat pemasukan dan pengeluaran lewat form manual, teks bebas, suara, atau foto struk. AI (Groq) hanya mengusulkan hasil parse; semua draft wajib dikonfirmasi dan bisa diedit dulu sebelum disimpan.
 
@@ -6,7 +6,7 @@ Data utama tersimpan di Google Sheets milikmu. Foto struk diarsipkan ke Google D
 
 ## Fitur
 
-- Input teks bebas dan suara (Web Speech API, `id-ID`, bahasa Indonesia; ada fallback tulis manual kalau browser tidak mendukung).
+- Satu tab input teks dan suara (Web Speech API, `id-ID`, bahasa Indonesia; tetap bisa mengetik kalau browser tidak mendukung suara).
 - Input foto struk: gambar dikompres di browser ke JPEG, dikirim ke AI untuk dibaca, lalu diunggah ke Drive hanya saat transaksi disimpan.
 - Input manual lengkap dengan kategori, tanggal, catatan, dan merchant.
 - Draft AI selalu melalui tahap konfirmasi: edit nominal, tipe, kategori, tanggal, merchant, catatan, dan item struk. Ada peringatan kalau total item tidak cocok dengan nominal.

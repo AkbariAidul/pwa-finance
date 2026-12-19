@@ -65,7 +65,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     const message = typeof data?.message === 'string' ? data.message : 'Permintaan gagal. Coba lagi.';
     const code = typeof data?.error === 'string' ? data.error : '';
     if (response.status === 401 && !PUBLIC_AUTH_PATHS.has(path)) {
-      window.dispatchEvent(new Event('saku:unauthorized'));
+      window.dispatchEvent(new Event('sakoo:unauthorized'));
     }
     throw new ApiError(message, response.status, code);
   }
