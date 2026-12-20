@@ -10,6 +10,7 @@ interface SettingsProps {
   categories: Category[];
   status: AuthStatus;
   onCategoryAdded: (category: Category) => void;
+  onCategoryRemoved: (nama: string) => void;
   onStatusRefresh: () => Promise<void>;
   onLogout: () => void;
   onToast: (message: string, tone?: 'ok' | 'err') => void;
@@ -27,6 +28,7 @@ export function Settings({
   categories,
   status,
   onCategoryAdded,
+  onCategoryRemoved,
   onStatusRefresh,
   onLogout,
   onToast,
@@ -57,19 +59,27 @@ export function Settings({
 
   const submitCategory = async (event: FormEvent) => {
     event.preventDefault();
+    if (addingCategory) return;
     const nama = newCategory.trim().replace(/\s+/g, ' ');
     if (!nama) {
       setCategoryError('Nama kategori wajib diisi.');
       return;
     }
+    if (categories.some((category) => category.nama.toLowerCase() === nama.toLowerCase())) {
+      setCategoryError('Kategori sudah ada.');
+      return;
+    }
+    const tipe = newCategoryType;
     setAddingCategory(true);
     setCategoryError('');
+    onCategoryAdded({ nama, tipe });
+    setNewCategory('');
     try {
-      const result = await api.addCategory(nama, newCategoryType);
-      onCategoryAdded(result.category);
-      onToast(`Kategori "${result.category.nama}" ditambahkan.`);
-      setNewCategory('');
+      await api.addCategory(nama, tipe);
+      onToast(`Kategori "${nama}" ditambahkan.`);
     } catch (caught) {
+      onCategoryRemoved(nama);
+      setNewCategory((current) => (current.trim() ? current : nama));
       setCategoryError(caught instanceof Error ? caught.message : 'Gagal menambah kategori.');
     } finally {
       setAddingCategory(false);
@@ -201,8 +211,7 @@ export function Settings({
             </select>
           </label>
           <button type="submit" className="button button--secondary" disabled={addingCategory}>
-            {addingCategory ? <span className="spinner" aria-hidden="true" /> : <Icon name="plus" size={18} />}
-            Tambah
+            <Icon name="plus" size={18} /> Tambah
           </button>
         </form>
         {categoryError && (

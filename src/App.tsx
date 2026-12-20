@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, ApiError } from './api';
+import { clearDataCache, readDataCache, readStatusCache, writeDataCache, writeStatusCache } from './cache';
 import { AuthScreen } from './components/AuthScreen';
 import { Dashboard } from './components/Dashboard';
 import { History } from './components/History';
@@ -123,8 +124,10 @@ function MonthSheet({
   );
 }
 
+const bootStatus = readStatusCache();
+
 export default function App() {
-  const [status, setStatus] = useState<AuthStatus | null>(null);
+  const [status, setStatus] = useState<AuthStatus | null>(bootStatus);
   const [bootError, setBootError] = useState('');
   const [booting, setBooting] = useState(true);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -137,8 +140,12 @@ export default function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
-  const [locked, setLocked] = useState(false);
+  const [locked, setLocked] = useState(
+    Boolean(bootStatus?.configured && bootStatus.authenticated && bootStatus.hasPasskey)
+  );
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
+  const loadInFlight = useRef<Promise<void> | null>(null);
+  const hydrated = useRef(false);
 
   const showToast = useCallback((message: string, tone: 'ok' | 'err' = 'ok') => {
     setToast({ id: Date.now(), message, tone });
@@ -181,6 +188,10 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (status) writeStatusCache(status);
+  }, [status]);
+
   const refreshStatus = useCallback(async (): Promise<AuthStatus | null> => {
     try {
       const next = await api.status();
@@ -194,20 +205,43 @@ export default function App() {
   }, []);
 
   const loadData = useCallback(async () => {
-    setDataLoading(true);
-    setDataError('');
+    if (loadInFlight.current) return loadInFlight.current;
+    const run = (async () => {
+      if (!hydrated.current) {
+        hydrated.current = true;
+        const cached = readDataCache();
+        if (cached) {
+          setTransactions(sortTransactions(cached.transactions));
+          setCategories(cached.categories);
+          setDataLoaded(true);
+        }
+      }
+      setDataLoading(true);
+      setDataError('');
+      try {
+        const [transactionResult, categoryResult] = await Promise.all([api.transactions(), api.categories()]);
+        setTransactions(sortTransactions(transactionResult.transactions));
+        setCategories(categoryResult.categories);
+        setDataLoaded(true);
+      } catch (caught) {
+        if (caught instanceof ApiError && caught.status === 401) return;
+        setDataError(caught instanceof Error ? caught.message : 'Gagal memuat data dari Google Sheets.');
+      } finally {
+        setDataLoading(false);
+      }
+    })();
+    loadInFlight.current = run;
     try {
-      const [transactionResult, categoryResult] = await Promise.all([api.transactions(), api.categories()]);
-      setTransactions(sortTransactions(transactionResult.transactions));
-      setCategories(categoryResult.categories);
-      setDataLoaded(true);
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 401) return;
-      setDataError(caught instanceof Error ? caught.message : 'Gagal memuat data dari Google Sheets.');
+      await run;
     } finally {
-      setDataLoading(false);
+      loadInFlight.current = null;
     }
   }, []);
+
+  useEffect(() => {
+    if (!dataLoaded) return;
+    writeDataCache({ transactions, categories });
+  }, [transactions, categories, dataLoaded]);
 
   const bootstrap = useCallback(async () => {
     setBooting(true);
@@ -216,13 +250,13 @@ export default function App() {
       const next = await api.status();
       setStatus(next);
       setDataLoaded(false);
-      if (next.authenticated) {
-        if (next.hasPasskey) {
-          setLocked(true);
-        } else {
-          await loadData();
-        }
+      hydrated.current = false;
+      if (next.configured && next.authenticated) {
+        // Prefetch while the lock screen is visible so unlock shows data immediately.
+        void loadData();
       }
+      if (next.authenticated && next.hasPasskey) setLocked(true);
+      else setLocked(false);
     } catch (caught) {
       setBootError(caught instanceof Error ? caught.message : 'Gagal terhubung ke server.');
     } finally {
@@ -241,6 +275,8 @@ export default function App() {
       setTransactions([]);
       setCategories([]);
       setDataLoaded(false);
+      hydrated.current = false;
+      clearDataCache();
       setTab('catat');
     };
     window.addEventListener('sakoo:unauthorized', onUnauthorized);
@@ -248,13 +284,10 @@ export default function App() {
   }, []);
 
   const handleAuthed = async () => {
-    const next = await api.status();
-    setStatus(next);
-    if (next.authenticated) {
-      setLocked(false);
-      setTab('catat');
-      await loadData();
-    }
+    if (status) setStatus({ ...status, authenticated: true });
+    setLocked(false);
+    setTab('catat');
+    void loadData();
   };
 
   const handleLogout = async () => {
@@ -268,6 +301,8 @@ export default function App() {
     setTransactions([]);
     setCategories([]);
     setDataLoaded(false);
+    hydrated.current = false;
+    clearDataCache();
     setTab('catat');
   };
 
@@ -276,7 +311,19 @@ export default function App() {
   };
 
   const handleUpdated = (updated: Transaction) => {
-    setTransactions((previous) => sortTransactions(previous.map((item) => (item.id === updated.id ? updated : item))));
+    setTransactions((previous) =>
+      sortTransactions(
+        previous.some((item) => item.id === updated.id)
+          ? previous.map((item) => (item.id === updated.id ? updated : item))
+          : [updated, ...previous]
+      )
+    );
+  };
+
+  const handleReplaced = (tempId: string, transaction: Transaction) => {
+    setTransactions((previous) =>
+      sortTransactions(previous.map((item) => (item.id === tempId ? transaction : item)))
+    );
   };
 
   const handleDeleted = (id: string) => {
@@ -412,6 +459,8 @@ export default function App() {
             categories={categories}
             month={month}
             onAdded={handleAdded}
+            onReplaced={handleReplaced}
+            onDeleted={handleDeleted}
             onToast={showToast}
           />
         ) : tab === 'riwayat' ? (
@@ -428,6 +477,7 @@ export default function App() {
             categories={categories}
             status={status}
             onCategoryAdded={(category) => setCategories((previous) => [...previous, category])}
+            onCategoryRemoved={(nama) => setCategories((previous) => previous.filter((category) => category.nama !== nama))}
             onStatusRefresh={async () => {
               await refreshStatus();
             }}

@@ -12,7 +12,8 @@ import {
   todayLocal
 } from '../format';
 import { Icon } from '../icons';
-import type { Category, Draft, Transaction, TxType } from '../types';
+import { optimisticTransaction } from '../optimistic';
+import type { Category, Draft, Transaction, TransactionInput, TxType } from '../types';
 import { useSpeech } from '../useSpeech';
 import { DraftCard } from './DraftCard';
 import { ReceiptUpload } from './ReceiptUpload';
@@ -22,6 +23,8 @@ interface DashboardProps {
   categories: Category[];
   month: string;
   onAdded: (transaction: Transaction) => void;
+  onReplaced: (tempId: string, transaction: Transaction) => void;
+  onDeleted: (id: string) => void;
   onToast: (message: string, tone?: 'ok' | 'err') => void;
 }
 
@@ -32,7 +35,15 @@ function draftKey(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function Dashboard({ transactions, categories, month, onAdded, onToast }: DashboardProps) {
+export function Dashboard({
+  transactions,
+  categories,
+  month,
+  onAdded,
+  onReplaced,
+  onDeleted,
+  onToast
+}: DashboardProps) {
   const [mode, setMode] = useState<InputMode>('text');
   const [inputSource, setInputSource] = useState<'text' | 'voice'>('text');
   const [text, setText] = useState('');
@@ -198,31 +209,51 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
     }
     setManualSaving(true);
     setError('');
+    const input: TransactionInput = {
+      type: manualType,
+      amount: manualAmount,
+      category: manualCategory,
+      date: manualDate,
+      note: manualNote.trim(),
+      merchant: manualMerchant.trim(),
+      source: 'manual',
+      subtotal: null,
+      tax: null,
+      discount: null,
+      items: []
+    };
+    const previous = {
+      type: manualType,
+      amount: manualAmount,
+      category: manualCategory,
+      date: manualDate,
+      note: manualNote,
+      merchant: manualMerchant,
+      receiptImage: manualReceiptImage,
+      receiptName: manualReceiptName
+    };
+    const receiptImage = manualReceiptImage;
+    const optimistic = optimisticTransaction(input);
+    onAdded(optimistic);
+    setManualAmount(0);
+    setManualNote('');
+    setManualMerchant('');
+    setManualReceiptImage(undefined);
+    setManualReceiptName('');
     try {
-      const result = await api.createTransaction({
-        transaction: {
-          type: manualType,
-          amount: manualAmount,
-          category: manualCategory,
-          date: manualDate,
-          note: manualNote.trim(),
-          merchant: manualMerchant.trim(),
-          source: 'manual',
-          subtotal: null,
-          tax: null,
-          discount: null,
-          items: []
-        },
-        receiptImage: manualReceiptImage
-      });
-      onAdded(result.transaction);
+      const result = await api.createTransaction({ transaction: input, receiptImage });
+      onReplaced(optimistic.id, result.transaction);
       onToast('Transaksi tersimpan.');
-      setManualAmount(0);
-      setManualNote('');
-      setManualMerchant('');
-      setManualReceiptImage(undefined);
-      setManualReceiptName('');
     } catch (caught) {
+      onDeleted(optimistic.id);
+      setManualType(previous.type);
+      setManualAmount(previous.amount);
+      setManualCategory(previous.category);
+      setManualDate(previous.date);
+      setManualNote(previous.note);
+      setManualMerchant(previous.merchant);
+      setManualReceiptImage(previous.receiptImage);
+      setManualReceiptName(previous.receiptName);
       setError(caught instanceof Error ? caught.message : 'Gagal menyimpan transaksi.');
     } finally {
       setManualSaving(false);
@@ -241,27 +272,29 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
   const saveDraft = async (draft: Draft) => {
     setSavingKey(draft.key);
     setDraftError('');
+    const input: TransactionInput = {
+      type: draft.type,
+      amount: draft.amount,
+      category: draft.category,
+      date: draft.date,
+      note: draft.note,
+      merchant: draft.merchant,
+      source: draft.source,
+      subtotal: draft.subtotal,
+      tax: draft.tax,
+      discount: draft.discount,
+      items: draft.items.map(({ name, qty, unit_price, line_total }) => ({ name, qty, unit_price, line_total }))
+    };
+    const optimistic = optimisticTransaction(input);
+    setDrafts((previous) => previous.filter((item) => item.key !== draft.key));
+    onAdded(optimistic);
     try {
-      const result = await api.createTransaction({
-        transaction: {
-          type: draft.type,
-          amount: draft.amount,
-          category: draft.category,
-          date: draft.date,
-          note: draft.note,
-          merchant: draft.merchant,
-          source: draft.source,
-          subtotal: draft.subtotal,
-          tax: draft.tax,
-          discount: draft.discount,
-          items: draft.items.map(({ name, qty, unit_price, line_total }) => ({ name, qty, unit_price, line_total }))
-        },
-        receiptImage: draft.receiptImage
-      });
-      setDrafts((previous) => previous.filter((item) => item.key !== draft.key));
-      onAdded(result.transaction);
+      const result = await api.createTransaction({ transaction: input, receiptImage: draft.receiptImage });
+      onReplaced(optimistic.id, result.transaction);
       onToast('Transaksi tersimpan.');
     } catch (caught) {
+      onDeleted(optimistic.id);
+      setDrafts((previous) => (previous.some((item) => item.key === draft.key) ? previous : [draft, ...previous]));
       setDraftError(caught instanceof Error ? caught.message : 'Gagal menyimpan transaksi.');
     } finally {
       setSavingKey(null);
@@ -519,8 +552,7 @@ export function Dashboard({ transactions, categories, month, onAdded, onToast }:
                 <div className="composer-foot">
                   <span className="hint">Tanpa AI. Langsung tersimpan ke Google Sheets.</span>
                   <button type="submit" className="button button--primary" disabled={manualSaving || uploadBusy}>
-                    {manualSaving ? <span className="spinner" aria-hidden="true" /> : <Icon name="check" size={18} />}
-                    {manualSaving ? 'Menyimpan...' : 'Simpan manual'}
+                    <Icon name="check" size={18} /> Simpan manual
                   </button>
                 </div>
               </form>

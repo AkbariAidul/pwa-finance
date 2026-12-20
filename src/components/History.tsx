@@ -43,8 +43,6 @@ function DetailSheet({ transaction, categories, onClose, onSaved, onDeleted, onT
   const [date, setDate] = useState(transaction.tx_date);
   const [note, setNote] = useState(transaction.note);
   const [merchant, setMerchant] = useState(transaction.merchant);
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState('');
 
@@ -88,43 +86,49 @@ function DetailSheet({ transaction, categories, onClose, onSaved, onDeleted, onT
       setError('Nominal harus lebih dari 0.');
       return;
     }
-    setSaving(true);
-    setError('');
+    const patch = {
+      type,
+      amount,
+      category,
+      date,
+      note: note.trim(),
+      merchant: merchant.trim()
+    };
+    const optimistic: Transaction = {
+      ...transaction,
+      tx_date: date,
+      type,
+      amount,
+      category,
+      note: patch.note,
+      merchant: patch.merchant
+    };
+    onSaved(optimistic);
+    onClose();
     try {
-      const result = await api.updateTransaction(transaction.id, {
-        type,
-        amount,
-        category,
-        date,
-        note: note.trim(),
-        merchant: merchant.trim()
-      });
+      const result = await api.updateTransaction(transaction.id, patch);
       onSaved(result.transaction);
       onToast('Perubahan tersimpan.');
-      onClose();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Gagal menyimpan perubahan.');
-    } finally {
-      setSaving(false);
+      onSaved(transaction);
+      onToast(caught instanceof Error ? caught.message : 'Gagal menyimpan perubahan.', 'err');
     }
   };
 
   const remove = async () => {
-    setDeleting(true);
-    setError('');
+    onDeleted(transaction.id);
+    onClose();
     try {
       await api.deleteTransaction(transaction.id);
-      onDeleted(transaction.id);
       onToast('Transaksi dihapus.');
-      onClose();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Gagal menghapus transaksi.');
-      setDeleting(false);
+      onSaved(transaction);
+      onToast(caught instanceof Error ? caught.message : 'Gagal menghapus transaksi.', 'err');
     }
   };
 
   const closeFromOverlay = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.target === event.currentTarget && !saving && !deleting) onClose();
+    if (event.target === event.currentTarget) onClose();
   };
 
   return createPortal(
@@ -279,22 +283,11 @@ function DetailSheet({ transaction, categories, onClose, onSaved, onDeleted, onT
                   : 'Hapus transaksi ini? Rincian item ikut terhapus.'}
               </p>
               <div className="delete-confirm-actions">
-                <button
-                  type="button"
-                  className="button button--ghost"
-                  onClick={() => setConfirmingDelete(false)}
-                  disabled={deleting}
-                >
+                <button type="button" className="button button--ghost" onClick={() => setConfirmingDelete(false)}>
                   Batal
                 </button>
-                <button
-                  type="button"
-                  className="button button--danger"
-                  onClick={() => void remove()}
-                  disabled={deleting}
-                >
-                  {deleting ? <span className="spinner" aria-hidden="true" /> : <Icon name="trash" size={17} />}
-                  {deleting ? 'Menghapus...' : 'Ya, hapus'}
+                <button type="button" className="button button--danger" onClick={() => void remove()}>
+                  <Icon name="trash" size={17} /> Ya, hapus
                 </button>
               </div>
             </div>
@@ -304,13 +297,11 @@ function DetailSheet({ transaction, categories, onClose, onSaved, onDeleted, onT
                 type="button"
                 className="button button--ghost button--danger-text"
                 onClick={() => setConfirmingDelete(true)}
-                disabled={saving}
               >
                 <Icon name="trash" size={17} /> Hapus
               </button>
-              <button type="submit" className="button button--primary" disabled={saving || amount <= 0}>
-                {saving ? <span className="spinner" aria-hidden="true" /> : <Icon name="check" size={18} />}
-                {saving ? 'Menyimpan...' : 'Simpan perubahan'}
+              <button type="submit" className="button button--primary" disabled={amount <= 0}>
+                <Icon name="check" size={18} /> Simpan perubahan
               </button>
             </div>
           )}

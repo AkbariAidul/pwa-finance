@@ -132,6 +132,8 @@ export class GoogleStore implements Store {
   private readonly drive;
   private schemaPromise: Promise<void> | null = null;
   private readonly folderCache = new Map<string, string>();
+  private credentialsCache: { expires: number; promise: Promise<StoredCredential[]> } | null = null;
+  private categoriesCache: { expires: number; promise: Promise<Category[]> } | null = null;
 
   constructor() {
     const clientId = requireEnv('GOOGLE_CLIENT_ID');
@@ -156,12 +158,13 @@ export class GoogleStore implements Store {
   }
 
   private async setupSchema(): Promise<void> {
+    const sheetNames = Object.keys(SHEET_HEADERS) as SheetName[];
     const meta = await this.sheets.spreadsheets.get({
       spreadsheetId: this.spreadsheetId,
       fields: 'sheets.properties.title'
     });
     const existing = new Set((meta.data.sheets ?? []).map((sheet) => sheet.properties?.title ?? ''));
-    const missing = (Object.keys(SHEET_HEADERS) as SheetName[]).filter((title) => !existing.has(title));
+    const missing = sheetNames.filter((title) => !existing.has(title));
     if (missing.length) {
       await this.sheets.spreadsheets.batchUpdate({
         spreadsheetId: this.spreadsheetId,
@@ -171,14 +174,19 @@ export class GoogleStore implements Store {
       });
     }
 
+    const headerRanges = sheetNames.map(
+      (title) => `${title}!A1:${String.fromCharCode(64 + SHEET_HEADERS[title].length)}1`
+    );
+    const batch = await this.sheets.spreadsheets.values.batchGet({
+      spreadsheetId: this.spreadsheetId,
+      ranges: [...headerRanges, 'Kategori!A2:B']
+    });
+    const valueRanges = batch.data.valueRanges ?? [];
+
     await Promise.all(
-      (Object.keys(SHEET_HEADERS) as SheetName[]).map(async (title) => {
+      sheetNames.map(async (title, index) => {
         const expected = [...SHEET_HEADERS[title]];
-        const response = await this.sheets.spreadsheets.values.get({
-          spreadsheetId: this.spreadsheetId,
-          range: `${title}!A1:${String.fromCharCode(64 + expected.length)}1`
-        });
-        const current = (response.data.values?.[0] ?? []).map(str);
+        const current = (valueRanges[index]?.values?.[0] ?? []).map(str);
         if (!current.length || current.every((cell) => !cell.trim())) {
           await this.sheets.spreadsheets.values.update({
             spreadsheetId: this.spreadsheetId,
@@ -188,14 +196,14 @@ export class GoogleStore implements Store {
           });
           return;
         }
-        const mismatch = expected.some((header, index) => current[index] !== header);
+        const mismatch = expected.some((header, headerIndex) => current[headerIndex] !== header);
         if (mismatch) {
           throw new ConfigError(`Header sheet "${title}" berubah. Kembalikan urutan kolom seperti semula.`);
         }
       })
     );
 
-    const categoryRows = await this.readValues('Kategori!A2:B');
+    const categoryRows = valueRanges[sheetNames.length]?.values ?? [];
     if (!categoryRows.some((row) => str(row[0]).trim())) {
       await this.appendRows(
         'Kategori!A1',
@@ -314,16 +322,31 @@ export class GoogleStore implements Store {
 
   async listCategories(): Promise<Category[]> {
     await this.ensureSchema();
-    const rows = await this.readValues('Kategori!A2:B');
-    const categories: Category[] = [];
-    for (const row of rows) {
-      const nama = str(row[0]).trim();
-      const tipeRaw = str(row[1]).trim();
-      if (!nama) continue;
-      if (tipeRaw !== 'expense' && tipeRaw !== 'income' && tipeRaw !== 'both') continue;
-      categories.push({ nama, tipe: tipeRaw as CategoryType });
+    const now = Date.now();
+    if (this.categoriesCache && this.categoriesCache.expires > now) {
+      const cached = await this.categoriesCache.promise;
+      return cached.map((category) => ({ ...category }));
     }
-    return categories.length ? categories : DEFAULT_CATEGORIES;
+    const promise = this.readValues('Kategori!A2:B').then((rows) => {
+      const categories: Category[] = [];
+      for (const row of rows) {
+        const nama = str(row[0]).trim();
+        const tipeRaw = str(row[1]).trim();
+        if (!nama) continue;
+        if (tipeRaw !== 'expense' && tipeRaw !== 'income' && tipeRaw !== 'both') continue;
+        categories.push({ nama, tipe: tipeRaw as CategoryType });
+      }
+      return categories.length ? categories : DEFAULT_CATEGORIES.map((category) => ({ ...category }));
+    });
+    const entry = { expires: now + 30_000, promise };
+    this.categoriesCache = entry;
+    try {
+      const list = await promise;
+      return list.map((category) => ({ ...category }));
+    } catch (error) {
+      if (this.categoriesCache === entry) this.categoriesCache = null;
+      throw error;
+    }
   }
 
   async addCategory(category: Category): Promise<void> {
@@ -333,12 +356,28 @@ export class GoogleStore implements Store {
       throw new InputError('Kategori sudah ada.');
     }
     await this.appendRows('Kategori!A1', [[category.nama, category.tipe]]);
+    this.categoriesCache = null;
   }
 
   async listCredentials(): Promise<StoredCredential[]> {
     await this.ensureSchema();
-    const rows = await this.readValues('Auth!A2:E');
-    return rows.map(credentialFromRow).filter((credential): credential is StoredCredential => credential !== null);
+    const now = Date.now();
+    if (this.credentialsCache && this.credentialsCache.expires > now) {
+      const cached = await this.credentialsCache.promise;
+      return cached.map((credential) => ({ ...credential, transports: [...credential.transports] }));
+    }
+    const promise = this.readValues('Auth!A2:E').then((rows) =>
+      rows.map(credentialFromRow).filter((credential): credential is StoredCredential => credential !== null)
+    );
+    const entry = { expires: now + 30_000, promise };
+    this.credentialsCache = entry;
+    try {
+      const list = await promise;
+      return list.map((credential) => ({ ...credential, transports: [...credential.transports] }));
+    } catch (error) {
+      if (this.credentialsCache === entry) this.credentialsCache = null;
+      throw error;
+    }
   }
 
   async addCredential(credential: StoredCredential): Promise<void> {
@@ -348,6 +387,7 @@ export class GoogleStore implements Store {
       throw new InputError('Passkey sudah terdaftar.');
     }
     await this.appendRows('Auth!A1', [credentialToRow(credential)]);
+    this.credentialsCache = null;
   }
 
   async updateCredentialCounter(id: string, counter: number): Promise<void> {
@@ -356,6 +396,7 @@ export class GoogleStore implements Store {
     const index = rows.findIndex((row) => str(row[0]).trim() === id);
     if (index < 0) throw new NotFoundError('Passkey tidak ditemukan.');
     await this.writeRow(`Auth!C${index + 2}`, [String(counter)]);
+    this.credentialsCache = null;
   }
 
   private async getOrCreateFolder(name: string, parentId: string): Promise<string> {

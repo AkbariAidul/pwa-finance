@@ -94,6 +94,52 @@ test('credential row round-trips transports and tolerates broken JSON', () => {
   assert.equal(credentialFromRow(['', 'x', '0', '[]', '']), null);
 });
 
+test('GoogleStore caches credential reads and invalidates on writes', async () => {
+  const env = {
+    GOOGLE_CLIENT_ID: 'test-client',
+    GOOGLE_CLIENT_SECRET: 'test-secret',
+    GOOGLE_REFRESH_TOKEN: 'test-refresh',
+    SPREADSHEET_ID: 'test-sheet'
+  };
+  const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  try {
+    const store = new GoogleStore();
+    const internal = store as unknown as {
+      schemaPromise: Promise<void> | null;
+      readValues: (range: string) => Promise<unknown[][]>;
+      appendRows: (range: string, rows: (string | number)[][]) => Promise<void>;
+    };
+    internal.schemaPromise = Promise.resolve();
+    const credential: StoredCredential = {
+      id: 'cred-1',
+      publicKey: 'cHVibGlj',
+      counter: 0,
+      transports: ['internal'],
+      created_at: '2026-12-19T00:00:00.000Z'
+    };
+    let reads = 0;
+    internal.readValues = async (range) => {
+      if (range !== 'Auth!A2:E') return [];
+      reads += 1;
+      return [credentialToRow(credential)];
+    };
+    internal.appendRows = async () => {};
+
+    assert.equal((await store.listCredentials()).length, 1);
+    assert.equal((await store.listCredentials()).length, 1);
+    assert.equal(reads, 1);
+    await store.addCredential({ ...credential, id: 'cred-2' });
+    assert.equal((await store.listCredentials()).length, 1);
+    assert.equal(reads, 2);
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 test('uploadReceipt passes a readable media stream to Drive', async () => {
   const env = {
     GOOGLE_CLIENT_ID: 'test-client',
